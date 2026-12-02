@@ -8,21 +8,19 @@
     flake = false;
   };
 
-  outputs = { blue, engenho, ... }:
-    let
-      p = blue.lib.project { src = ./.; };
-      kindsFresh = system:
-        let
-          pkgs = blue.inputs.nixpkgs.legacyPackages.${system};
-          generated = "${engenho}/engenho-types/blue/kinds.b";
-          fresh = builtins.readFile generated == builtins.readFile ./bidamas/houshi/kurasuta/kinds/kinds.b;
-        in
-        pkgs.runCommand "kurasuta-kinds-fresh" { } (if fresh then "touch $out" else ''
-          echo "bidamas/houshi/kurasuta/kinds/kinds.b is not engenho-kube-codegen's output at the pinned engenho: copy ${generated} over it" >&2
-          exit 1
-        '');
-    in
-    p // {
-      checks = builtins.mapAttrs (system: cs: cs // { kurasuta-kinds-fresh = kindsFresh system; }) p.checks;
+  outputs =
+    { blue, engenho, ... }:
+    blue.lib.project {
+      src = ./.;
+      checks =
+        { gate, ... }:
+        {
+          kurasuta-kinds-fresh = gate "kurasuta-kinds-fresh" (
+            blue.inputs.nixpkgs.lib.optional (
+              builtins.readFile "${engenho}/engenho-types/blue/kinds.b"
+              != builtins.readFile ./bidamas/houshi/kurasuta/kinds/kinds.b
+            ) "bidamas/houshi/kurasuta/kinds/kinds.b is not engenho-kube-codegen's output at the pinned engenho: copy engenho-types/blue/kinds.b from that revision over it"
+          );
+        };
     };
 }
