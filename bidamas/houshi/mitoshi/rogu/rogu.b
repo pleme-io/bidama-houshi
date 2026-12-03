@@ -332,7 +332,10 @@ test "a line at an unknown level is refused before anything is written"
   assert caught.kind == :bad_option
 end
 
-test "stderr gets one JSON line per call and stdout gets nothing"
+test "stderr gets one JSON line per call and stdout gets nothing", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     cap = probe(
       [%w[BLUE_LOG debug]],
@@ -351,7 +354,10 @@ test "stderr gets one JSON line per call and stdout gets nothing"
   end
 end
 
-test "each verb writes its own level when everything is on"
+test "each verb writes its own level when everything is on", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     cap = probe(
       [%w[BLUE_LOG debug]],
@@ -369,7 +375,10 @@ test "each verb writes its own level when everything is on"
   end
 end
 
-test "BLUE_LOG filters: warn drops debug and info, error keeps only error"
+test "BLUE_LOG filters: warn drops debug and info, error keeps only error", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     body = join_lines(
       [
@@ -386,7 +395,10 @@ test "BLUE_LOG filters: warn drops debug and info, error keeps only error"
   end
 end
 
-test "with BLUE_LOG unset or empty the default is info"
+test "with BLUE_LOG unset or empty the default is info", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     body = join_lines(
       [
@@ -399,7 +411,10 @@ test "with BLUE_LOG unset or empty the default is info"
   end
 end
 
-test "a call under a bad BLUE_LOG fails loudly and writes no line"
+test "a call under a bad BLUE_LOG fails loudly and writes no line", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     cap = probe(
       [%w[BLUE_LOG verbose]],
@@ -411,7 +426,10 @@ test "a call under a bad BLUE_LOG fails loudly and writes no line"
   end
 end
 
-test "enabled? in a child follows BLUE_LOG"
+test "enabled? in a child follows BLUE_LOG", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     body = "write_stdout(to_s([houshi::mitoshi::rogu::enabled?(:debug), houshi::mitoshi::rogu::enabled?(:info), houshi::mitoshi::rogu::enabled?(:warn), houshi::mitoshi::rogu::enabled?(:error)]))"
     assert stdout_of(probe([%w[BLUE_LOG debug]], body)) ==
@@ -423,7 +441,10 @@ test "enabled? in a child follows BLUE_LOG"
   end
 end
 
-test "with carries base fields on every line, and a call's own fields win"
+test "with carries base fields on every line, and a call's own fields win", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
   if self_exe != nil
     body = join_lines(
       [
@@ -466,7 +487,10 @@ test "logs off leaves no endpoint even when one is named"
   ).nil?
 end
 
-test "an exporting logger POSTs each line to Vector, and with logs off sends nothing"
+test "an exporting logger POSTs each line to Vector, and with logs off sends nothing", {
+  kind: :integration,
+  allow: %i[clock environment network]
+}
   captured = fn(observe, body)
     l = http_listen("127.0.0.1:0")
     url = "http://127.0.0.1:#{to_s(http_listener_port(l))}/"
@@ -489,6 +513,9 @@ test "an exporting logger POSTs each line to Vector, and with logs off sends not
   assert captured({logs: :off}, (log) -> log[:error]("down", {})).nil?
 end
 
-test "a failed export is reported, not raised"
+test "a failed export is reported, not raised", {
+  kind: :integration,
+  allow: %i[clock environment network]
+}
   assert ship("http://127.0.0.1:1/", "{}", 200) == false
 end

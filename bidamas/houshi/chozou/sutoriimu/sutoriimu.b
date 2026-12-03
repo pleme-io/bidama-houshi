@@ -12,8 +12,10 @@ supervisor restarts it and the stream delivers the message again.
     api("orders", "INFO") #=> "$JS.API.STREAM.INFO.orders"
 """
 
+use("houshi/chozou/aite", %i[jetstream_url pg_url with_peer])
 use("kyohi", %i[host_handle raised])
 use("retsu", %i[first is_empty size])
+use("tesuto", [:caught])
 
 @doc """
 nats_url: a nats:// url, else a :bad_option raise.
@@ -445,4 +447,130 @@ test "the outbox statements quote the table and list the drained ids"
   assert drain_delete("ob", [1, 2]) == "DELETE FROM \"ob\" WHERE id IN (1, 2)"
   assert contains?(drain_select("ob", 3), "SKIP LOCKED") == true
   assert raised(() -> outbox_ddl("a\"b c")) == :bad_option
+end
+
+test "a publish is acked with its sequence, and a stream redeclares", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::nats,
+    fn(n)
+      c = nats_connect(jetstream_url(n))
+      ensure_stream(c, "orders", ["orders.>"])
+      a = publish(c, "orders.created", "1", 2000)
+      b = publish(c, "orders.created", "2", 2000)
+      ensure_stream(c, "orders", ["orders.>"])
+      assert [a[:stream], a[:seq], b[:seq]] == ["orders", 1, 2]
+    end
+  )
+end
+
+test "a durable consumer redelivers a nak and not an ack", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::nats,
+    fn(n)
+      c = nats_connect(jetstream_url(n))
+      ensure_stream(c, "orders", ["orders.>"])
+      durable(c, "orders", "billing", "orders.>", 30000)
+      publish(c, "orders.created", "a", 2000)
+      publish(c, "orders.created", "b", 2000)
+      first_batch = fetch(c, "orders", "billing", 10, 500)
+      ack(c, first_batch[0])
+      nak(c, first_batch[1], nil)
+      again = fetch(c, "orders", "billing", 10, 500)
+      ack(c, again[0])
+      empty = fetch(c, "orders", "billing", 10, 300)
+      assert [
+        map((m) -> m[:payload], first_batch),
+        map((m) -> m[:payload], again),
+        again[0][:deliveries],
+        size(empty)
+      ] == [%w[a b], ["b"], 2, 0]
+    end
+  )
+end
+
+test "the outbox commits with the change and drains to the stream", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::nats,
+    fn(n)
+      with_peer(
+        () -> houshi::chozou::aite::postgres,
+        fn(p)
+          c = nats_connect(jetstream_url(n))
+          ensure_stream(c, "orders", ["orders.>"])
+          pg = pg_connect(pg_url(p))
+          pg_execute(pg, outbox_ddl("outbox"))
+          pg_execute(pg, "CREATE TABLE orders (id int PRIMARY KEY, total int)")
+          write_with_outbox(
+            pg,
+            "outbox",
+            ["INSERT INTO orders VALUES ($1, $2)", [1, 10]],
+            [%w[orders.created 1]]
+          )
+          failed = caught(
+            fn()
+              write_with_outbox(
+                pg,
+                "outbox",
+                ["INSERT INTO orders VALUES ($1, $2)", [1, 20]],
+                [%w[orders.created dup]]
+              )
+            end
+          )
+          rows = size(pg_query(pg, "SELECT * FROM outbox", [])[:rows])
+          durable(c, "orders", "audit", "orders.>", 30000)
+          moved = drain(pg, c, "outbox", 10, 2000)
+          left = size(pg_query(pg, "SELECT * FROM outbox", [])[:rows])
+          got = fetch(c, "orders", "audit", 10, 500)
+          assert [
+            rows,
+            failed != nil,
+            moved,
+            left,
+            map((m) -> m[:payload], got)
+          ] == [1, true, 1, 0, ["1"]]
+        end
+      )
+    end
+  )
+end
+
+test "a supervised consumer restarts after its handler raises and gets the message again", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::nats,
+    fn(n)
+      url = jetstream_url(n)
+      c = nats_connect(url)
+      ensure_stream(c, "orders", ["orders.>"])
+      durable(c, "orders", "ship", "orders.>", 30000)
+      map((p) -> publish(c, "orders.created", p, 2000), %w[a boom b])
+      parent = self
+      handler = fn(m)
+        if m[:payload] == "boom" and m[:deliveries] == 1
+          raise(:poison, "first delivery")
+        end
+        send(parent, [m[:payload], m[:deliveries]])
+      end
+      consumer(url, "orders", "ship", handler, {batch: 1, wait_ms: 200})
+      take = fn(acc)
+        if size(acc) == 3
+          acc
+        else
+          take(append(acc, [receive(:_, 10000, :none)]))
+        end
+      end
+      assert take([]) == [["a", 1], ["boom", 2], ["b", 1]]
+    end
+  )
 end

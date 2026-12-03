@@ -1,13 +1,13 @@
 package("bidama-houshi", "0.1.0")
 
 packages("bidamas")
+coverage("gen/test-beside.b")
 
 tool("daemonize")
 tool("nats-server")
 tool("postgresql")
 tool("valkey")
 
-check("chozou-peers", "checks/peers.b")
-check("heni-mutations", "checks/heni.b", ["heni", "bidamas"])
+check("heni-mutations", "gen/heni-gate.b", %w[bidamas heni], {stage: :ci})
 
 app("shinchoku", "apps/shinchoku.b")

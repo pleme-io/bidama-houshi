@@ -16,6 +16,7 @@ use("retsu", %i[first index_of is_empty last rest size zip])
 use("settei", %i[env_of no_env resolve])
 
 use("shisutemu", %i[load_and_cores run_capture])
+use("tesuto", [:fresh_dir])
 
 legacy_names(
   "0.1.1",
@@ -761,4 +762,40 @@ test "the command: an unknown subcommand is a usage error, a known one answers"
   assert command([]).nil?
   assert command(["nope"]).nil?
   assert command(["job-from-cronjob"]).nil?
+end
+
+test "a counter sample reads the number a real command prints, and a command that fails is a failed sample", {
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
+  ok = counter_sample([self_exe, "eval", "41 + 1"])
+  assert ok[:value] == 42
+  assert verdict(progress([ok], 60)) == "blind"
+  bad = counter_sample(["no-such-counter-here"])
+  assert bad[:value].nil?
+  assert contains?(bad[:error], "no-such-counter-here")
+end
+
+test "the host probes answer a typed verdict and never raise, whatever the host holds", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  assert member?(verdict(gh_budget), %w[found blind])
+  assert read_template("no-such-namespace", "no-such-template").nil?
+  a = command(%w[agents-allowed --running 0])
+  assert integer?(a[:allowed])
+  assert a[:allowed] >= 0
+end
+
+test "the command line prints its usage and exits 2 on an unknown subcommand", {
+  target: main,
+  kind: :integration,
+  allow: %i[clock environment filesystem process]
+}
+  dir = fresh_dir("shinchoku")
+  prog = path_join(dir, "main.b")
+  write_program(prog, unlines(["use(\"houshi/shinchoku\", [:main])", "main"]))
+  cap = exec_capture(self_exe, "run", "--quiet", prog, "nope")
+  assert shisutemu::status_of(cap) == 2
+  assert starts_with?(shisutemu::stderr_of(cap), "usage: shinchoku")
 end

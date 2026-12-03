@@ -354,7 +354,10 @@ test "traces off drops spans, and no endpoint leaves the rogu default"
   assert exporter({otlp_endpoint: "http://c"}, "s") != nil
 end
 
-test "an exporting span POSTs OTLP JSON to /v1/traces"
+test "an exporting span POSTs OTLP JSON to /v1/traces", {
+  kind: :integration,
+  allow: %i[clock environment network]
+}
   l = http_listen("127.0.0.1:0")
   url = "http://127.0.0.1:#{to_s(http_listener_port(l))}"
   me = self
@@ -372,6 +375,9 @@ test "an exporting span POSTs OTLP JSON to /v1/traces"
   assert sp["name"] == "work"
 end
 
-test "a failed trace export is reported, not raised"
+test "a failed trace export is reported, not raised", {
+  kind: :integration,
+  allow: %i[clock environment network]
+}
   assert ship("http://127.0.0.1:1", "s", []) == false
 end

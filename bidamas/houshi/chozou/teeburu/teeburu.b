@@ -8,6 +8,7 @@ model declares a versioned model (entities, keys, typed fields, indexes, relatio
     enabled?({}) #=> false
 """
 
+use("houshi/chozou/aite")
 use("kueri")
 use("maakuappu")
 use("moji", [:checked])
@@ -1225,6 +1226,33 @@ test "a database is configured only when its url is set"
       e
     end
   ) == true
+end
+
+test "open scopes a real Postgres to the service's schema, and insert, rows and latest read back what was written", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  houshi::chozou::aite::with_peer(
+    () -> houshi::chozou::aite::postgres,
+    fn(p)
+      url = houshi::chozou::aite::pg_url(p)
+      admin = pg_connect(url)
+      pg_execute(admin, "CREATE SCHEMA \"shop\"")
+      pg_execute(
+        admin,
+        "CREATE TABLE \"shop\".\"orders\" (\"id\" serial PRIMARY KEY, \"sku\" text)"
+      )
+      c = open({"database" => {"url" => url, "schema" => "shop"}})
+      a = insert(c, "orders", {"sku" => "a"})
+      b = insert(c, "orders", {"sku" => "b"})
+      assert [a["sku"], b["sku"], b["id"] > a["id"]] == ["a", "b", true]
+      assert map((r) -> r["sku"], latest(c, "orders", 5)) == %w[b a]
+      assert map(
+        (r) -> r["id"],
+        rows(c, "SELECT * FROM \"orders\" WHERE \"sku\" = $1", ["a"])
+      ) == [a["id"]]
+    end
+  )
 end
 
 test "an unchanged model evolves to no steps, and a version must move forward"

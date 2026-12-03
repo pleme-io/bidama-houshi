@@ -16,10 +16,13 @@ each key's TTL (upgrade_eager).
     versioned_key("orders", "3f2a", :order, 7) #=> "orders:v3f2a:order:7"
 """
 
+use("houshi/chozou/aite", %i[free_port loopback with_peer])
 use("houshi/chozou/teeburu")
+use("jisho", [:merge])
 use("kyohi", %i[host_handle raised])
 use("moji", %i[checked drop_chars])
 use("retsu", %i[first is_empty size])
+use("tesuto", [:caught])
 
 @doc """
 default_port: the port Valkey and Redis listen on.
@@ -545,4 +548,158 @@ test "upgraded checks the old record, transforms it and checks the new one"
   assert raised(() -> upgraded(plan, "{\"total\":\"3\"}")) == :bad_value
   bad = assoc(plan, :transform, (r) -> r)
   assert raised(() -> upgraded(bad, "{\"total\":3}")) == :bad_value
+end
+
+ORDER_UPGRADE = {
+  from: {fields: {"total" => :int}},
+  to: {fields: {"total" => :int, "currency" => :text}},
+  old: prefix("orders", "h1", :order),
+  new: prefix("orders", "h2", :order),
+  transform: (r) -> assoc(r, "currency", "BRL")
+}
+
+test "get, set, a ttl and del round-trip behind a password file, and close ends the connection", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey("hunter2"),
+    fn(v)
+      pw = path_join(v[:dir], "pw")
+      write_file(pw, unlines(["hunter2"]))
+      c = connect(merge(loopback(v), {password_file: pw}))
+      set_key(c, "a", "1", nil)
+      set_key(c, "b", "2", 60000)
+      t = pttl(c, "b")
+      assert [
+        get_key(c, "a"),
+        get_key(c, "nope"),
+        t > 0 and t <= 60000,
+        pttl(c, "a"),
+        del(c, %w[a b z]),
+        get_key(c, "a")
+      ] == ["1", nil, true, -1, 2, nil]
+      close(c)
+      assert caught(() -> get_key(c, "a")) != nil
+      wrong = path_join(v[:dir], "wrong")
+      write_file(wrong, unlines(["nope"]))
+      e = caught(() -> connect(merge(loopback(v), {password_file: wrong})))
+      assert contains?(e.message, "resp_connect")
+    end
+  )
+end
+
+test "TLS on dials the peer, and TLS off is only for loopback", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  e = caught(() -> connect({host: "127.0.0.1", port: free_port}))
+  assert contains?(e.message, "refused")
+  e = caught(() -> resp_connect("10.0.0.1", 6379, nil, false))
+  assert contains?(e.message, "only for 127.0.0.1")
+end
+
+test "a subscriber receives what another connection publishes", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey(nil),
+    fn(v)
+      c = connect(loopback(v))
+      s = connect(loopback(v))
+      subscribe(s, %w[orders other])
+      n = publish(c, "orders", "created 7")
+      m = next_message(s, 2000)
+      assert [n, m[:channel], m[:payload], next_message(s, 50)] ==
+        [1, "orders", "created 7", nil]
+    end
+  )
+end
+
+test "scan walks every key of a pattern in batches", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey(nil),
+    fn(v)
+      c = connect(loopback(v))
+      resp_pipeline(c, map((i) -> ["SET", "k:#{to_s(i)}", "x"], range(25)))
+      set_key(c, "other", "y", nil)
+      assert size(scan(c, "k:*", 4)) == 25
+    end
+  )
+end
+
+test "a strict put and fetch check the schema both ways", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey(nil),
+    fn(v)
+      c = connect(loopback(v))
+      s = ORDER_UPGRADE
+      put(c, s[:from], "orders:vh1:order:1", {"total" => 5}, nil)
+      assert fetch(c, s[:from], "orders:vh1:order:1")["total"] == 5
+      e = caught(() -> put(c, s[:from], "k", {"total" => "5"}, nil))
+      assert contains?(e.message, "field total")
+      set_key(c, "k", "{\"t\":1}", nil)
+      e = caught(() -> fetch(c, s[:from], "k"))
+      assert contains?(e.message, "no field total")
+    end
+  )
+end
+
+test "upgrade on read moves one entry and keeps its ttl", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey(nil),
+    fn(v)
+      c = connect(loopback(v))
+      s = ORDER_UPGRADE
+      put(c, s[:from], "orders:vh1:order:7", {"total" => 3}, 90000)
+      r = read_upgrading(c, s, 7)
+      t = pttl(c, "orders:vh2:order:7")
+      assert [
+        r["currency"],
+        get_key(c, "orders:vh1:order:7"),
+        t > 80000 and t <= 90000,
+        read_upgrading(c, s, 7)["currency"],
+        read_upgrading(c, s, 8)
+      ] == ["BRL", nil, true, "BRL", nil]
+    end
+  )
+end
+
+test "an eager upgrade rewrites every old key in batches, keeping ttls", {
+  kind: :integration,
+  allow: %i[clock environment filesystem network process]
+}
+  with_peer(
+    () -> houshi::chozou::aite::valkey(nil),
+    fn(v)
+      c = connect(loopback(v))
+      s = ORDER_UPGRADE
+      put(c, s[:from], "orders:vh1:order:0", {"total" => 0}, nil)
+      map(
+        fn(i)
+          put(c, s[:from], "orders:vh1:order:#{to_s(i)}", {"total" => i}, 90000)
+        end,
+        drop(1, range(23))
+      )
+      moved = upgrade_eager(c, s, 5)
+      assert [
+        moved,
+        size(scan(c, "orders:vh1:*", 10)),
+        size(scan(c, "orders:vh2:*", 10)),
+        pttl(c, "orders:vh2:order:0"),
+        pttl(c, "orders:vh2:order:9") > 80000,
+        fetch(c, s[:to], "orders:vh2:order:9")["total"]
+      ] == [23, 0, 23, -1, true, 9]
+    end
+  )
 end
