@@ -13,15 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  resolve:
-    uses: pleme-io/substrate/.github/workflows/runner-resolve.yml@main
-
-  checks:
-    needs: resolve
-    uses: pleme-io/substrate/.github/workflows/nix-fleet.yml@main
+  bidama:
+    uses: pleme-io/substrate/.github/workflows/blue-bidama.yml@main
     with:
-      runner-labels: ${{ format('["{0}"]', needs.resolve.outputs.runner) }}
-      lint: false
-      canonical-check: ""
       eval-checks: '["project", "kurasuta-kinds-fresh"]'
+      tag-checks: '["project", "kurasuta-kinds-fresh"]'
     secrets: inherit
