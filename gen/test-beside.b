@@ -1,5 +1,4 @@
 use("hadome", %i[failures measurement parse receipt_kinds receipt_refusal])
-use("kyohi", [:why])
 use("moji", %i[after_first before_first lines])
 use("retsu", %i[first flat_map])
 use("tesuto", [:level])
@@ -92,9 +91,9 @@ def ratchet_of(base, now)
   if rises == []
     nil
   elsif fresh == []
-    "#{join(map(why, rises), "; ")}: a new or larger row needs a new `# receipt: <kind>: <why>` line, kind one of #{join(receipt_kinds, ", ")}"
+    "#{join(map(second, rises), "; ")}: a new or larger row needs a new `# receipt: <kind>: <why>` line, kind one of #{join(receipt_kinds, ", ")}"
   elsif bad != []
-    join(map(why, bad), "; ")
+    join(map(second, bad), "; ")
   end
 end
 
