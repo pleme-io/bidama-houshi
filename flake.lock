@@ -780,11 +780,11 @@
     "engenho_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1797304114,
-        "narHash": "sha256-utSJGvazj3dR9DnuRWYfBb3tcCFlelCCT+cI06i1UuI=",
+        "lastModified": 1797428298,
+        "narHash": "sha256-s9K+EsVG8N/71NOIIX7Dc8ZcXiJTYICgqJXjo1nGr5I=",
         "owner": "pleme-io",
         "repo": "engenho",
-        "rev": "83c3a7674a30899f00e9b88dd978a2b37c7e6f59",
+        "rev": "dba8a64a59b4317e3d9763d3808e75a6531040d3",
         "type": "github"
       },
       "original": {
