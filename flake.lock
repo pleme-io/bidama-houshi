@@ -17,11 +17,11 @@
         "tatara-rust-ast": "tatara-rust-ast"
       },
       "locked": {
-        "lastModified": 1797332961,
-        "narHash": "sha256-o1ctJpLPy8MidpKbVvb9B3B9btdraqtydpJ/Ehu1JGM=",
+        "lastModified": 1797595120,
+        "narHash": "sha256-FBIjWeYNGKwqLez9+whGc86bNaYKVyFuXBbOJSrApW8=",
         "owner": "pleme-io",
         "repo": "blue",
-        "rev": "c550097742ffccb5e3ff0a168d8ca7ebb25432d9",
+        "rev": "319c64a1a39d5c93b6404c9446a1df9678c8ae77",
         "type": "github"
       },
       "original": {
@@ -780,11 +780,11 @@
     "engenho_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1797428298,
-        "narHash": "sha256-s9K+EsVG8N/71NOIIX7Dc8ZcXiJTYICgqJXjo1nGr5I=",
+        "lastModified": 1797594929,
+        "narHash": "sha256-Q8tgiSyjVx7Dkg+IJSKDrdezDafnOM0J6/dnyln4E8Y=",
         "owner": "pleme-io",
         "repo": "engenho",
-        "rev": "dba8a64a59b4317e3d9763d3808e75a6531040d3",
+        "rev": "0f65be126f2624f620599c89627ec8a94b09aacb",
         "type": "github"
       },
       "original": {
