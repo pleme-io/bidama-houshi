@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:e8c306eb69bb475ac2a483463aa7b3c8226fdf836412dd360b94d727ac522ea4",
+  "bluefile_b3": "b3:dfd4ba3ef9ca446864ce931c3b928b69cedbd37d52f770684ebf90315b621ba1",
   "manifest": {
     "schema": 1,
     "name": "houshi",
@@ -15,7 +15,8 @@
       "retsu": "^0.1.0",
       "settei": "^0.1.0",
       "shisutemu": "^0.1.0",
-      "tesuto": "^0.1.0"
+      "tesuto": "^0.1.0",
+      "touei": "^0.1.0"
     },
     "when": "anytime",
     "sources": {},

@@ -14,6 +14,7 @@ use("maakuappu")
 use("moji", [:checked])
 use("retsu", %i[find_first first is_empty last size])
 use("tesuto", %i[caught raises?])
+use("touei", %i[field_of model version_hash])
 
 @doc """
 quoted: an identifier as a Postgres quoted identifier, each inner double quote doubled.
@@ -102,29 +103,6 @@ def latest(conn, table, n)
 end
 
 @doc """
-types lists what a model field may be declared as.
-
-    first(types) #=> :uuid
-"""
-def types()
-  %i[
-    uuid
-    text
-    int
-    bigint
-    decimal
-    float
-    bool
-    timestamp
-    json
-    bytes
-    list
-    record
-    any
-  ]
-end
-
-@doc """
 pg_type: the Postgres column type a field type is stored as.
 
     pg_type(:decimal) #=> "numeric"
@@ -170,115 +148,6 @@ def widening?(from, to)
       %i[uuid text]
     ]
   )
-end
-
-@doc """
-field_of: a field declaration as a record: a bare type becomes `{type:}`, and nullable unless `null: false`.
-
-    field_of(:int) #=> {type: :int, null: true}
-"""
-def field_of(spec)
-  rec = if keyword?(spec)
-    {type: spec}
-  else
-    checked(spec, %i[type renamed_from allow default null backfill])
-  end
-  assoc(rec, :null, rec[:null] != false)
-end
-
-@doc """
-entity_whys: why one entity declaration cannot stand: a key that is not a field, an unknown type, an allow other than :destructive.
-
-    entity_whys(:order, {key: :id, fields: {id: :blob}}) #=> ["order: field id has no type blob"]
-"""
-def entity_whys(name, e)
-  fields = e[:fields] or {}
-  key_why = if get(fields, e[:key]).nil?
-    ["#{to_s(name)}: its key #{to_s(e[:key])} is not a field"]
-  else
-    []
-  end
-  field_whys = retsu::flat_map(
-    map_entries(fields),
-    fn(f)
-      rec = field_of(f[1])
-      append(
-        if member?(rec[:type], types)
-          []
-        else
-          [
-            "#{to_s(name)}: field #{to_s(first(f))} has no type #{to_s(rec[:type])}"
-          ]
-        end,
-        if rec[:allow].nil? or rec[:allow] == :destructive
-          []
-        else
-          ["#{to_s(name)}: field #{to_s(first(f))} allows only :destructive"]
-        end
-      )
-    end
-  )
-  append(key_why, field_whys)
-end
-
-@doc """
-model: a data model as a versioned value: entities with a key, typed fields, indexes and relations, and the intent a diff cannot see (`renamed_from`, `split_from`, `merged_from`, and `drop` entries with `allow: :destructive`); its hash names the version.
-
-    model("orders", {version: 1, entities: {order: {key: :id, fields: {id: :uuid}}}})[:version] #=> 1
-"""
-def model(name, spec)
-  checked(spec, %i[version entities drop])
-  v = spec[:version]
-  if not integer?(v) or v < 1
-    raise(:bad_option, "a model version is a whole number from 1")
-  end
-  declared = map_entries(spec[:entities] or {})
-  map(
-    fn(e)
-      checked(
-        e[1],
-        %i[
-          key
-          fields
-          indexes
-          relations
-          renamed_from
-          split_from
-          merged_from
-          cache
-          events
-        ]
-      )
-    end,
-    declared
-  )
-  whys = retsu::flat_map(declared, (e) -> entity_whys(first(e), e[1]))
-  if not is_empty(whys)
-    raise(:refused, join(whys, "; "), {data: whys})
-  end
-  entities = reduce(
-    fn(acc, e)
-      fields = reduce(
-        (fs, f) -> assoc(fs, first(f), field_of(f[1])),
-        {},
-        map_entries(e[1][:fields] or {})
-      )
-      assoc(acc, first(e), assoc(e[1], :fields, fields))
-    end,
-    {},
-    declared
-  )
-  m = {name:, version: v, entities:, drop: spec[:drop] or []}
-  assoc(m, :hash, version_hash(m))
-end
-
-@doc """
-version_hash: sixteen hex characters of the BLAKE3 of a model's canonical JSON, the hash a cache key and a lock pin carry.
-
-    size(chars(version_hash({version: 1}))) #=> 16
-"""
-def version_hash(m)
-  join(take(16, chars(blake3_hex(json_stringify(dissoc(m, :hash))))), "")
 end
 
 @doc """

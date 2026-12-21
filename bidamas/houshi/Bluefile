@@ -9,6 +9,7 @@ needs("retsu", "^0.1.0")
 needs("settei", "^0.1.0")
 needs("shisutemu", "^0.1.0")
 needs("tesuto", "^0.1.0")
+needs("touei", "^0.1.0")
 legacy_packages(
   "0.1.0",
   [
